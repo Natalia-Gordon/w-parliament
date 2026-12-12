@@ -103,7 +103,10 @@ jobs:
           VERSION: '${{ steps.meta.outputs.version }}'
         run: |-
           RUN_URL="${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}"
+          # provenance/sbom off: push a single image manifest instead of an index plus attestation digests
           docker build \
+            --provenance=false \
+            --sbom=false \
             --build-arg SITE_URL="${SITE_URL}" \
             --build-arg CONTACT_FORM_ENDPOINT="${CONTACT_FORM_ENDPOINT}" \
             --build-arg RECAPTCHA_SITE_KEY="${RECAPTCHA_SITE_KEY}" \
