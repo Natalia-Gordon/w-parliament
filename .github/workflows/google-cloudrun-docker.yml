@@ -26,7 +26,7 @@
 #    The service account itself needs: Cloud Run Admin, Artifact Registry Writer and
 #    Service Account User on the Cloud Run runtime service account.
 #
-# Optional repository variables: SITE_URL (default https://womenparliament.org), CONTACT_FORM_ENDPOINT, RECAPTCHA_SITE_KEY.
+# Optional repository variables: SITE_URL (default https://womenparliament.org), CONTACT_FORM_ENDPOINT, RECAPTCHA_SITE_KEY (variables or secrets).
 
 name: 'Build and Deploy to Cloud Run'
 
@@ -97,8 +97,9 @@ jobs:
       - name: 'Build and Push Container'
         env:
           SITE_URL: '${{ vars.SITE_URL || ''https://womenparliament.org'' }}'
-          CONTACT_FORM_ENDPOINT: '${{ vars.CONTACT_FORM_ENDPOINT }}'
-          RECAPTCHA_SITE_KEY: '${{ vars.RECAPTCHA_SITE_KEY }}'
+          # Both values end up in the public site anyway; accept them as repository variables or secrets
+          CONTACT_FORM_ENDPOINT: '${{ vars.CONTACT_FORM_ENDPOINT || secrets.CONTACT_FORM_ENDPOINT }}'
+          RECAPTCHA_SITE_KEY: '${{ vars.RECAPTCHA_SITE_KEY || secrets.RECAPTCHA_SITE_KEY }}'
           IMAGE: '${{ steps.meta.outputs.image }}'
           VERSION: '${{ steps.meta.outputs.version }}'
         run: |-
