@@ -1,0 +1,11 @@
+---
+description: Always reply to the user in English
+alwaysApply: true
+---
+
+# Reply language
+
+Always answer the user in English, even when the user writes in Hebrew.
+
+- Keep Hebrew only where it is site content or UI text in the code (the website is Hebrew/RTL).
+- Code, comments, commit-style summaries and explanations to the user stay in English.

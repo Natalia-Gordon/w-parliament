@@ -28,8 +28,10 @@ COPY . .
 # Public base URL (canonical links, sitemap) and the optional contact form endpoint
 ARG SITE_URL=https://womenparliament.org
 ARG CONTACT_FORM_ENDPOINT=
+ARG RECAPTCHA_SITE_KEY=
 ENV SITE_URL=${SITE_URL} \
-    CONTACT_FORM_ENDPOINT=${CONTACT_FORM_ENDPOINT}
+    CONTACT_FORM_ENDPOINT=${CONTACT_FORM_ENDPOINT} \
+    RECAPTCHA_SITE_KEY=${RECAPTCHA_SITE_KEY}
 
 RUN npm run build \
  && find dist/women-parliament/browser -type f \

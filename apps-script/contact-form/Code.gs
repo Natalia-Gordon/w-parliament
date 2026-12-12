@@ -1,0 +1,277 @@
+/**
+ * פרלמנט נשים - Contact form backend (Google Apps Script Web App).
+ *
+ * Deploy this script from the Google account parlament.nashim@gmail.com so every
+ * message is sent from that Gmail account. See README.md in this folder.
+ *
+ * Script Properties (Project Settings -> Script properties). Nothing secret is kept in the repo:
+ *   RECIPIENTS        Comma separated list of e-mail addresses that receive the messages.
+ *                     Defaults to the account that owns the script.
+ *   RECAPTCHA_SECRET  reCAPTCHA v3 secret key. When empty, the reCAPTCHA check is skipped.
+ */
+
+const SITE_NAME = 'פרלמנט נשים';
+const SITE_URL = 'https://womenparliament.org';
+const ALLOWED_HOSTNAMES = ['womenparliament.org', 'www.womenparliament.org', 'localhost'];
+const RECAPTCHA_ACTION = 'contact';
+const RECAPTCHA_MIN_SCORE = 0.5;
+/** One submission per sender address per this many seconds. */
+const SENDER_COOLDOWN_SECONDS = 60;
+/** Max auto-replies per hour (limits abuse of the confirmation e-mail). */
+const MAX_AUTOREPLIES_PER_HOUR = 30;
+
+const LIMITS = { name: 120, email: 200, phone: 40, subject: 200, message: 5000 };
+const EMAIL_RE = /^[^\s@<>",;:]+@[^\s@<>",;:]+\.[^\s@<>",;:]+$/;
+const PHONE_RE = /^[\d\s+()-]*$/;
+
+/** Health check (open the Web App URL in a browser). */
+function doGet() {
+  return json_({ ok: true, service: 'contact-form' });
+}
+
+function doPost(e) {
+  const lock = LockService.getScriptLock();
+  try {
+    const data = parse_(e);
+    if (data.website) return json_({ ok: true }); // honeypot: pretend success
+
+    const input = validate_(data);
+    verifyRecaptcha_(data.recaptchaToken);
+    checkRateLimit_(input.email);
+
+    lock.waitLock(10000);
+    sendToRecipients_(input);
+    sendAutoReply_(input);
+    return json_({ ok: true });
+  } catch (err) {
+    if (err instanceof UserError) return json_({ ok: false, error: err.code });
+    console.error(err && err.stack ? err.stack : String(err));
+    return json_({ ok: false, error: 'server_error' });
+  } finally {
+    try {
+      lock.releaseLock();
+    } catch (ignored) {
+      /* lock was not acquired */
+    }
+  }
+}
+
+/** Run once from the editor to grant the Gmail / external request permissions. */
+function authorize() {
+  UrlFetchApp.fetch(SITE_URL, { muteHttpExceptions: true });
+  console.log('Authorized. Recipients: ' + getRecipients_().join(', '));
+  console.log('Remaining daily mail quota: ' + MailApp.getRemainingDailyQuota());
+}
+
+/** Run from the editor to send a test message to the configured recipients. */
+function testSend() {
+  const input = {
+    name: 'בדיקה',
+    email: Session.getEffectiveUser().getEmail(),
+    phone: '',
+    subject: 'הודעת בדיקה מטופס יצירת הקשר',
+    message: 'זוהי הודעת בדיקה.\nאם קיבלת אותה, הטופס מוגדר נכון.',
+  };
+  sendToRecipients_(input);
+  sendAutoReply_(input);
+}
+
+// ---------------------------------------------------------------------------
+
+function UserError(code) {
+  this.code = code;
+}
+UserError.prototype = Object.create(Error.prototype);
+
+function parse_(e) {
+  try {
+    const raw = e && e.postData && e.postData.contents;
+    const data = JSON.parse(raw || '{}');
+    if (!data || typeof data !== 'object') throw new Error('bad');
+    return data;
+  } catch (err) {
+    throw new UserError('bad_request');
+  }
+}
+
+function clean_(value, max) {
+  // Strip control characters (blocks header injection) and trim.
+  return String(value == null ? '' : value)
+    .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, '')
+    .trim()
+    .slice(0, max);
+}
+
+function oneLine_(value) {
+  return value.replace(/[\r\n\t]+/g, ' ');
+}
+
+function validate_(data) {
+  const input = {
+    name: oneLine_(clean_(data.name, LIMITS.name)),
+    email: oneLine_(clean_(data.email, LIMITS.email)),
+    phone: oneLine_(clean_(data.phone, LIMITS.phone)),
+    subject: oneLine_(clean_(data.subject, LIMITS.subject)),
+    message: clean_(data.message, LIMITS.message),
+  };
+  if (!input.name || !input.subject) throw new UserError('invalid');
+  if (!EMAIL_RE.test(input.email)) throw new UserError('invalid');
+  if (!PHONE_RE.test(input.phone)) throw new UserError('invalid');
+  return input;
+}
+
+function verifyRecaptcha_(token) {
+  const secret = PropertiesService.getScriptProperties().getProperty('RECAPTCHA_SECRET');
+  if (!secret) return; // reCAPTCHA not configured
+  if (!token || typeof token !== 'string') throw new UserError('captcha');
+
+  const response = UrlFetchApp.fetch('https://www.google.com/recaptcha/api/siteverify', {
+    method: 'post',
+    payload: { secret: secret, response: token },
+    muteHttpExceptions: true,
+  });
+  const result = JSON.parse(response.getContentText() || '{}');
+  const hostOk = !result.hostname || ALLOWED_HOSTNAMES.indexOf(result.hostname) !== -1;
+  const actionOk = !result.action || result.action === RECAPTCHA_ACTION;
+  const scoreOk = typeof result.score !== 'number' || result.score >= RECAPTCHA_MIN_SCORE;
+  if (!result.success || !hostOk || !actionOk || !scoreOk) throw new UserError('captcha');
+}
+
+function checkRateLimit_(email) {
+  const cache = CacheService.getScriptCache();
+  const key = 'sender:' + Utilities.base64EncodeWebSafe(Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, email.toLowerCase()));
+  if (cache.get(key)) throw new UserError('rate_limited');
+  cache.put(key, '1', SENDER_COOLDOWN_SECONDS);
+}
+
+function getRecipients_() {
+  const raw = PropertiesService.getScriptProperties().getProperty('RECIPIENTS') || '';
+  const list = raw
+    .split(/[,;\s]+/)
+    .map(function (s) {
+      return s.trim();
+    })
+    .filter(function (s) {
+      return EMAIL_RE.test(s);
+    });
+  return list.length ? list : [Session.getEffectiveUser().getEmail()];
+}
+
+function esc_(text) {
+  return String(text)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+function sendToRecipients_(input) {
+  const recipients = getRecipients_();
+  const subject = SITE_NAME + ': ' + input.subject;
+  const received = Utilities.formatDate(new Date(), 'Asia/Jerusalem', 'dd/MM/yyyy HH:mm');
+
+  const text = [
+    'התקבלה פניה חדשה מטופס יצירת הקשר באתר ' + SITE_NAME,
+    '',
+    'שם: ' + input.name,
+    'דואר אלקטרוני: ' + input.email,
+    'טלפון: ' + (input.phone || '-'),
+    'נושא: ' + input.subject,
+    'התקבל: ' + received,
+    '',
+    input.message || '(ללא תוכן)',
+    '',
+    'ניתן להשיב ישירות להודעה זו - התשובה תישלח אל ' + input.email,
+  ].join('\n');
+
+  const html =
+    '<div dir="rtl" style="font-family:Arial,Helvetica,sans-serif;font-size:15px;line-height:1.6;color:#222">' +
+    '<h2 style="margin:0 0 12px">פניה חדשה מטופס יצירת הקשר</h2>' +
+    '<table style="border-collapse:collapse">' +
+    row_('שם', esc_(input.name)) +
+    row_('דואר אלקטרוני', '<a href="mailto:' + esc_(input.email) + '">' + esc_(input.email) + '</a>') +
+    row_('טלפון', esc_(input.phone || '-')) +
+    row_('נושא', esc_(input.subject)) +
+    row_('התקבל', esc_(received)) +
+    '</table>' +
+    '<div style="margin-top:16px;padding:12px 16px;background:#f5f5f5;border-radius:6px;white-space:pre-wrap">' +
+    esc_(input.message || '(ללא תוכן)') +
+    '</div>' +
+    '<p style="color:#666;font-size:13px">ניתן להשיב ישירות להודעה זו - התשובה תישלח אל ' +
+    esc_(input.email) +
+    '.</p></div>';
+
+  MailApp.sendEmail({
+    to: recipients.join(','),
+    subject: subject,
+    body: text,
+    htmlBody: html,
+    replyTo: input.email,
+    name: SITE_NAME + ' - טופס יצירת קשר',
+  });
+}
+
+function row_(label, valueHtml) {
+  return (
+    '<tr><td style="padding:4px 0 4px 16px;font-weight:bold;vertical-align:top">' +
+    label +
+    ':</td><td style="padding:4px 0">' +
+    valueHtml +
+    '</td></tr>'
+  );
+}
+
+function sendAutoReply_(input) {
+  const cache = CacheService.getScriptCache();
+  const hourKey = 'autoreplies:' + Utilities.formatDate(new Date(), 'UTC', 'yyyyMMddHH');
+  const count = Number(cache.get(hourKey) || 0);
+  if (count >= MAX_AUTOREPLIES_PER_HOUR) return;
+  cache.put(hourKey, String(count + 1), 3600);
+
+  const recipients = getRecipients_();
+  const subject = 'קיבלנו את פנייתך - ' + SITE_NAME;
+  const text = [
+    'שלום ' + input.name + ',',
+    '',
+    'תודה שפנית אלינו. הודעתך התקבלה ונחזור אלייך בהקדם.',
+    '',
+    'הנושא שלך: ' + input.subject,
+    '',
+    'זהו מייל אוטומטי, ניתן להשיב אליו ונקבל את תגובתך.',
+    '',
+    SITE_NAME,
+    SITE_URL,
+  ].join('\n');
+
+  const html =
+    '<div dir="rtl" style="font-family:Arial,Helvetica,sans-serif;font-size:15px;line-height:1.7;color:#222">' +
+    '<p>שלום ' +
+    esc_(input.name) +
+    ',</p>' +
+    '<p>תודה שפנית אלינו. הודעתך התקבלה ונחזור אלייך בהקדם.</p>' +
+    '<p><strong>הנושא שלך:</strong> ' +
+    esc_(input.subject) +
+    '</p>' +
+    '<p style="color:#666;font-size:13px">זהו מייל אוטומטי, ניתן להשיב אליו ונקבל את תגובתך.</p>' +
+    '<p>' +
+    SITE_NAME +
+    '<br><a href="' +
+    SITE_URL +
+    '">' +
+    SITE_URL +
+    '</a></p></div>';
+
+  MailApp.sendEmail({
+    to: input.email,
+    subject: subject,
+    body: text,
+    htmlBody: html,
+    replyTo: recipients[0],
+    name: SITE_NAME,
+  });
+}
+
+function json_(payload) {
+  return ContentService.createTextOutput(JSON.stringify(payload)).setMimeType(ContentService.MimeType.JSON);
+}

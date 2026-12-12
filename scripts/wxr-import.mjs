@@ -7,7 +7,8 @@
  * Environment variables:
  *   WXR_FILE               Path to the export (default: newest *.xml in ./documents)
  *   SITE_URL               Public base URL used for canonical links and the sitemap
- *   CONTACT_FORM_ENDPOINT  Optional URL that receives contact form submissions (POST, JSON)
+ *   CONTACT_FORM_ENDPOINT  Optional URL that receives contact form submissions (POST, JSON as text/plain)
+ *   RECAPTCHA_SITE_KEY     Optional public reCAPTCHA v3 site key used by the contact form
  */
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
@@ -36,6 +37,7 @@ const NGINX_REDIRECTS_FILE = join(ROOT, 'docker', 'nginx', 'wp-redirects.conf');
 
 const SITE_URL = (process.env.SITE_URL || 'https://womenparliament.org').replace(/\/+$/, '');
 const CONTACT_FORM_ENDPOINT = process.env.CONTACT_FORM_ENDPOINT || '';
+const RECAPTCHA_SITE_KEY = process.env.RECAPTCHA_SITE_KEY || '';
 
 /** Routes owned by the Angular app; WordPress pages with these slugs are skipped. */
 const RESERVED_SLUGS = new Set(['search', 'tag', 'tags', 'category', 'posts', '404', 'content', 'wp-content', 'assets']);
@@ -702,6 +704,7 @@ const site = {
   icon: siteIcon ? encodeURI(siteIcon.replace(SITE_HOST_RE, '')) : null,
   homeId,
   contactFormEndpoint: CONTACT_FORM_ENDPOINT,
+  recaptchaSiteKey: RECAPTCHA_SITE_KEY,
   generatedAt: new Date().toISOString(),
   year: new Date().getFullYear(),
   menus: buildMenus(),

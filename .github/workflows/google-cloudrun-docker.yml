@@ -26,7 +26,7 @@
 #    The service account itself needs: Cloud Run Admin, Artifact Registry Writer and
 #    Service Account User on the Cloud Run runtime service account.
 #
-# Optional repository variables: SITE_URL (default https://womenparliament.org), CONTACT_FORM_ENDPOINT.
+# Optional repository variables: SITE_URL (default https://womenparliament.org), CONTACT_FORM_ENDPOINT, RECAPTCHA_SITE_KEY.
 
 name: 'Build and Deploy to Cloud Run'
 
@@ -98,6 +98,7 @@ jobs:
         env:
           SITE_URL: '${{ vars.SITE_URL || ''https://womenparliament.org'' }}'
           CONTACT_FORM_ENDPOINT: '${{ vars.CONTACT_FORM_ENDPOINT }}'
+          RECAPTCHA_SITE_KEY: '${{ vars.RECAPTCHA_SITE_KEY }}'
           IMAGE: '${{ steps.meta.outputs.image }}'
           VERSION: '${{ steps.meta.outputs.version }}'
         run: |-
@@ -105,6 +106,7 @@ jobs:
           docker build \
             --build-arg SITE_URL="${SITE_URL}" \
             --build-arg CONTACT_FORM_ENDPOINT="${CONTACT_FORM_ENDPOINT}" \
+            --build-arg RECAPTCHA_SITE_KEY="${RECAPTCHA_SITE_KEY}" \
             --label "org.opencontainers.image.source=${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}" \
             --label "org.opencontainers.image.revision=${GITHUB_SHA}" \
             --label "org.opencontainers.image.version=${VERSION}" \

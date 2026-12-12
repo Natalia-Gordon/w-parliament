@@ -46,7 +46,8 @@ docker run --rm -p 8080:8080 women-parliament
 | Build arg | תיאור |
 |---|---|
 | `SITE_URL` | הכתובת הציבורית, לקישורי canonical ול-sitemap |
-| `CONTACT_FORM_ENDPOINT` | כתובת שמקבלת את טופס יצירת הקשר ב-POST JSON (למשל Formspree, Google Apps Script או Cloud Function). כשהערך ריק מוצגת הודעה במקום הטופס |
+| `CONTACT_FORM_ENDPOINT` | כתובת ה-Web App של Google Apps Script שמקבל את טופס יצירת הקשר (ראו `apps-script/contact-form/README.md`). כשהערך ריק מוצגת הודעה במקום הטופס |
+| `RECAPTCHA_SITE_KEY` | מפתח ציבורי (Site key) של reCAPTCHA v3 לטופס יצירת הקשר. כשריק, האימות מדולג |
 
 התמונה בנויה משני שלבים: Node 24 לבנייה, ו-`nginx-unprivileged` (שרץ כמשתמש שאינו root) בזמן ריצה, עם האזנה ל-`$PORT`.
 תצורת nginx כוללת קבצים דחוסים מראש (gzip_static), cache ארוך לקבצים עם hash, כותרות אבטחה (CSP ו-HSTS),

@@ -21,6 +21,7 @@ substitutions:
   _SERVICE: w-parliament
   _SITE_URL: https://womenparliament.org
   _CONTACT_FORM_ENDPOINT: ''
+  _RECAPTCHA_SITE_KEY: ''
   _GIT_REPO: ''
   _GIT_BRANCH: main
 
@@ -52,6 +53,7 @@ steps:
         docker build \
           --build-arg=SITE_URL=${_SITE_URL} \
           --build-arg=CONTACT_FORM_ENDPOINT=${_CONTACT_FORM_ENDPOINT} \
+          --build-arg=RECAPTCHA_SITE_KEY=${_RECAPTCHA_SITE_KEY} \
           --tag=${_REGION}-docker.pkg.dev/${PROJECT_ID}/${_REPOSITORY}/${_SERVICE}:${BUILD_ID} \
           --tag=${_REGION}-docker.pkg.dev/${PROJECT_ID}/${_REPOSITORY}/${_SERVICE}:latest \
           "$$CTX"

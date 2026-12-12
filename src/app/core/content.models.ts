@@ -22,6 +22,8 @@ export interface SiteInfo {
   icon: string | null;
   homeId: number | null;
   contactFormEndpoint: string;
+  /** Public reCAPTCHA v3 site key (empty when reCAPTCHA is not used). */
+  recaptchaSiteKey: string;
   generatedAt: string;
   year: number;
   menus: { main: MenuItem[]; footer: MenuItem[] };

@@ -6,7 +6,7 @@
     <span>נחזור אליכן ואליכם בהקדם.</span>
   </div>
 } @else {
-  <form class="contact" [formGroup]="form" (ngSubmit)="submit()" novalidate>
+  <form class="contact" [formGroup]="form" (ngSubmit)="submit()" (focusin)="preloadRecaptcha()" novalidate>
     <p class="contact__hint">שדות המסומנים ב-* הם שדות חובה</p>
 
     <div class="field">
@@ -52,7 +52,16 @@
     </div>
 
     @if (state() === 'error') {
-      <p class="notice notice--error field--full" role="alert">אירעה שגיאה בשליחת ההודעה. נא לנסות שוב מאוחר יותר.</p>
+      <p class="notice notice--error field--full" role="alert">{{ errorMessage() }}</p>
+    }
+
+    @if (hasRecaptcha()) {
+      <p class="contact__recaptcha field--full">
+        אתר זה מוגן באמצעות reCAPTCHA, חלים
+        <a href="https://policies.google.com/privacy" target="_blank" rel="noopener noreferrer">מדיניות הפרטיות</a>
+        ו<a href="https://policies.google.com/terms" target="_blank" rel="noopener noreferrer">תנאי השימוש</a>
+        של Google.
+      </p>
     }
 
     <div class="field--full">
