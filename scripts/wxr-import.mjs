@@ -8,7 +8,7 @@
  *   WXR_FILE               Path to the export (default: newest *.xml in ./documents)
  *   SITE_URL               Public base URL used for canonical links and the sitemap
  *   CONTACT_FORM_ENDPOINT  Optional URL that receives contact form submissions (POST, JSON as text/plain)
- *   RECAPTCHA_SITE_KEY     Optional public reCAPTCHA v3 site key used by the contact form
+ *   RECAPTCHA_SITE_KEY     Optional public reCAPTCHA v2 (checkbox) site key used by the contact form
  */
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';

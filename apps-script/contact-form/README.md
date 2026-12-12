@@ -4,12 +4,12 @@
 
 - מייל לכל הנמענים ברשימה (`RECIPIENTS`), כש-**Reply-To = כתובת השולחת/השולח**.
 - מייל אישור אוטומטי לפונה.
-- אימות reCAPTCHA v3 בצד השרת, honeypot, הגבלת קצב (פנייה אחת לדקה לכל כתובת מייל).
+- אימות reCAPTCHA v2 בצד השרת, honeypot, הגבלת קצב (פנייה אחת לדקה לכל כתובת מייל).
 
 ## 1. יצירת מפתחות reCAPTCHA
 
 1. נכנסים מחשבון הניהול אל https://www.google.com/recaptcha/admin/create
-2. סוג: **reCAPTCHA v3**. דומיינים: `womenparliament.org` (ולבדיקות מקומיות גם `localhost`).
+2. סוג: **reCAPTCHA v2** ← **"I'm not a robot" Checkbox** (חשוב: לא Invisible ולא v3). דומיינים: `womenparliament.org` (ולבדיקות מקומיות גם `localhost`).
 3. שומרים את **Site key** (ציבורי) ואת **Secret key** (סודי).
 
 ## 2. פריסת הסקריפט (מחשבון parlament.nashim@gmail.com)

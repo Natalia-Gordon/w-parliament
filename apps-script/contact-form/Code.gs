@@ -7,7 +7,7 @@
  * Script Properties (Project Settings -> Script properties). Nothing secret is kept in the repo:
  *   RECIPIENTS        Comma separated list of e-mail addresses that receive the messages.
  *                     Defaults to the account that owns the script.
- *   RECAPTCHA_SECRET  reCAPTCHA v3 secret key. When empty, the reCAPTCHA check is skipped.
+ *   RECAPTCHA_SECRET  reCAPTCHA secret key (v2 checkbox; v3 also works, score/action are checked when present). When empty, the reCAPTCHA check is skipped.
  */
 
 const SITE_NAME = 'פרלמנט נשים';
