@@ -7,12 +7,17 @@
  * Script Properties (Project Settings -> Script properties). Nothing secret is kept in the repo:
  *   RECIPIENTS        Comma separated list of e-mail addresses that receive the messages.
  *                     Defaults to the account that owns the script.
- *   RECAPTCHA_SECRET  reCAPTCHA secret key (v2 checkbox; v3 also works, score/action are checked when present). When empty, the reCAPTCHA check is skipped.
+ *   RECAPTCHA_SITE_KEY  reCAPTCHA Enterprise site key (public; the same value as RECAPTCHA_SITE_KEY on the site).
+ *   RECAPTCHA_API_KEY   Google Cloud API key restricted to the "reCAPTCHA Enterprise API" (used to verify tokens).
+ *   RECAPTCHA_SECRET    Only for classic (non-Enterprise) keys: the secret key. Ignored when the two above are set.
+ *   When none of these is set, the reCAPTCHA check is skipped.
  */
 
 const SITE_NAME = 'פרלמנט נשים';
 const SITE_URL = 'https://womenparliament.org';
 const ALLOWED_HOSTNAMES = ['womenparliament.org', 'www.womenparliament.org', 'localhost'];
+/** Google Cloud project that owns the reCAPTCHA Enterprise key. */
+const RECAPTCHA_PROJECT_ID = 'shin-512818';
 const RECAPTCHA_ACTION = 'contact';
 const RECAPTCHA_MIN_SCORE = 0.5;
 /** One submission per sender address per this many seconds. */
@@ -121,10 +126,47 @@ function validate_(data) {
 }
 
 function verifyRecaptcha_(token) {
-  const secret = PropertiesService.getScriptProperties().getProperty('RECAPTCHA_SECRET');
-  if (!secret) return; // reCAPTCHA not configured
+  const props = PropertiesService.getScriptProperties();
+  const apiKey = props.getProperty('RECAPTCHA_API_KEY');
+  const siteKey = props.getProperty('RECAPTCHA_SITE_KEY');
+  const secret = props.getProperty('RECAPTCHA_SECRET');
+  if (!(apiKey && siteKey) && !secret) return; // reCAPTCHA not configured
   if (!token || typeof token !== 'string') throw new UserError('captcha');
 
+  if (apiKey && siteKey) {
+    verifyRecaptchaEnterprise_(token, siteKey, apiKey);
+  } else {
+    verifyRecaptchaClassic_(token, secret);
+  }
+}
+
+/** reCAPTCHA Enterprise (keys created in Google Cloud): create an assessment for the token. */
+function verifyRecaptchaEnterprise_(token, siteKey, apiKey) {
+  const url =
+    'https://recaptchaenterprise.googleapis.com/v1/projects/' +
+    encodeURIComponent(RECAPTCHA_PROJECT_ID) +
+    '/assessments?key=' +
+    encodeURIComponent(apiKey);
+  const response = UrlFetchApp.fetch(url, {
+    method: 'post',
+    contentType: 'application/json',
+    payload: JSON.stringify({ event: { token: token, siteKey: siteKey, expectedAction: RECAPTCHA_ACTION } }),
+    muteHttpExceptions: true,
+  });
+  if (response.getResponseCode() !== 200) {
+    // Misconfiguration (bad API key, API disabled...) - not the visitor's fault
+    throw new Error('reCAPTCHA Enterprise API ' + response.getResponseCode() + ': ' + response.getContentText());
+  }
+  const result = JSON.parse(response.getContentText() || '{}');
+  const props = result.tokenProperties || {};
+  const score = result.riskAnalysis && typeof result.riskAnalysis.score === 'number' ? result.riskAnalysis.score : 1;
+  const hostOk = !props.hostname || ALLOWED_HOSTNAMES.indexOf(props.hostname) !== -1;
+  const actionOk = props.action === RECAPTCHA_ACTION;
+  if (!props.valid || !hostOk || !actionOk || score < RECAPTCHA_MIN_SCORE) throw new UserError('captcha');
+}
+
+/** Classic reCAPTCHA (v2 / v3 with a secret key). */
+function verifyRecaptchaClassic_(token, secret) {
   const response = UrlFetchApp.fetch('https://www.google.com/recaptcha/api/siteverify', {
     method: 'post',
     payload: { secret: secret, response: token },

@@ -2,3 +2,8 @@
 @use 'styles/base';
 @use 'styles/components';
 @use 'styles/prose';
+
+/* reCAPTCHA badge is hidden; the contact form shows the required Google privacy/terms notice instead. */
+.grecaptcha-badge {
+  visibility: hidden;
+}

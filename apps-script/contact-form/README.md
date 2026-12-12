@@ -4,21 +4,29 @@
 
 - מייל לכל הנמענים ברשימה (`RECIPIENTS`), כש-**Reply-To = כתובת השולחת/השולח**.
 - מייל אישור אוטומטי לפונה.
-- אימות reCAPTCHA v2 בצד השרת, honeypot, הגבלת קצב (פנייה אחת לדקה לכל כתובת מייל).
+- אימות reCAPTCHA Enterprise (בלתי נראה) בצד השרת, honeypot, הגבלת קצב (פנייה אחת לדקה לכל כתובת מייל).
 
-## 1. יצירת מפתחות reCAPTCHA
+## 1. reCAPTCHA Enterprise (המפתח שנוצר ב-Google Cloud)
 
-1. נכנסים מחשבון הניהול אל https://www.google.com/recaptcha/admin/create
-2. סוג: **reCAPTCHA v2** ← **"I'm not a robot" Checkbox** (חשוב: לא Invisible ולא v3). דומיינים: `womenparliament.org` (ולבדיקות מקומיות גם `localhost`).
-3. שומרים את **Site key** (ציבורי) ואת **Secret key** (סודי).
+המפתח של האתר נוצר בפרויקט `shin-512818` (Google Cloud ← Security ← reCAPTCHA) והוא מסוג **Enterprise, Score based**. אין לו Secret key; האימות בצד השרת נעשה דרך ה-API של reCAPTCHA Enterprise.
 
+1. **Site key** (ציבורי): `gcloud recaptcha keys list --project shin-512818` או בקונסולה (עמודת *ID*). זה **לא** ה-Secret key.
+2. **Allowed domains** של המפתח: `womenparliament.org` (ו-`localhost` לבדיקות מקומיות).
+3. יוצרים **API key** שמוגבל ל-reCAPTCHA Enterprise API בלבד (לשימוש הסקריפט):
+
+```powershell
+gcloud services api-keys create --project shin-512818 --display-name "contact-form-recaptcha" --api-target=service=recaptchaenterprise.googleapis.com
+```
+
+> אפשר גם מפתח classic (v3/v2 עם Secret): אז מגדירים רק `RECAPTCHA_SECRET` ב-Script properties.
 ## 2. פריסת הסקריפט (מחשבון parlament.nashim@gmail.com)
 
 1. נכנסים ל-https://script.google.com עם `parlament.nashim@gmail.com` ← **New project**.
 2. מדביקים את `Code.gs` במקום הקוד הקיים. אופציונלי: ב-Project Settings מסמנים *Show "appsscript.json" manifest file* ומדביקים את `appsscript.json`.
 3. **Project Settings → Script properties** ומוסיפים:
    - `RECIPIENTS` = `a@example.com, b@example.com` (רשימה מופרדת בפסיקים; אם ריק, ההודעות יגיעו לחשבון עצמו)
-   - `RECAPTCHA_SECRET` = ה-Secret key
+   - `RECAPTCHA_SITE_KEY` = ה-Site key (המפתח הציבורי)
+   - `RECAPTCHA_API_KEY` = ה-API key מסעיף 1
 4. בוחרים בפונקציה `authorize` ולוחצים **Run**, ומאשרים הרשאות (שליחת מייל + בקשות חיצוניות).
 5. אופציונלי: מריצים `testSend` ובודקים שהגיע מייל לנמענים ומייל אישור.
 6. **Deploy → New deployment → Web app**:
@@ -36,7 +44,7 @@
 | Variable | ערך |
 | --- | --- |
 | `CONTACT_FORM_ENDPOINT` | כתובת ה-Web App |
-| `RECAPTCHA_SITE_KEY` | ה-Site key |
+| `RECAPTCHA_SITE_KEY` | ה-Site key (ה-ID של המפתח, לא ה-API key) |
 
 אחר כך דוחפים ל-`main` (או מריצים את ה-workflow ידנית) והאתר ייבנה ויפרס מחדש.
 
@@ -51,4 +59,4 @@ npm run build
 ## מגבלות
 
 - מכסת Gmail לחשבון רגיל: כ-100 נמענים ביום (כל פנייה = נמענים + אישור לפונה). בבדיקת המכסה: `MailApp.getRemainingDailyQuota()`.
-- אין לשמור את `RECAPTCHA_SECRET` או את רשימת הנמענים בקוד/ב-git.
+- אין לשמור את `RECAPTCHA_API_KEY`/`RECAPTCHA_SECRET` או את רשימת הנמענים בקוד/ב-git.

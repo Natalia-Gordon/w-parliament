@@ -1,15 +1,4 @@
-import { isPlatformBrowser } from '@angular/common';
-import {
-  ChangeDetectionStrategy,
-  Component,
-  ElementRef,
-  PLATFORM_ID,
-  computed,
-  effect,
-  inject,
-  signal,
-  viewChild,
-} from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { ContentService } from '../../core/content.service';
 import { RecaptchaService } from '../../core/recaptcha.service';
@@ -22,7 +11,7 @@ interface ContactResponse {
 }
 
 const ERROR_MESSAGES: Record<string, string> = {
-  captcha: 'לא הצלחנו לאמת שההודעה נשלחה על ידי אדם. נא לסמן שוב את "אני לא רובוט" ולנסות שוב.',
+  captcha: 'לא הצלחנו לאמת שההודעה נשלחה על ידי אדם. נא לרענן את הדף ולנסות שוב.',
   rate_limited: 'נשלחה הודעה מכתובת זו לפני זמן קצר. נא להמתין דקה ולנסות שוב.',
   invalid: 'אחד השדות אינו תקין. נא לבדוק את הפרטים ולנסות שוב.',
 };
@@ -31,8 +20,8 @@ const DEFAULT_ERROR = 'אירעה שגיאה בשליחת ההודעה. נא ל�
 /**
  * Replacement for the Contact Form 7 form. Submissions are POSTed to the endpoint configured at
  * build time (CONTACT_FORM_ENDPOINT) - a Google Apps Script web app (apps-script/contact-form)
- * that e-mails the recipients from the site's Gmail account. When RECAPTCHA_SITE_KEY is set, the
- * form shows a reCAPTCHA v2 checkbox and the token is verified server-side.
+ * that e-mails the recipients from the site's Gmail account. When RECAPTCHA_SITE_KEY is set, an
+ * invisible reCAPTCHA Enterprise token is sent along and verified server-side.
  */
 @Component({
   selector: 'app-contact-form',
@@ -44,16 +33,10 @@ const DEFAULT_ERROR = 'אירעה שגיאה בשליחת ההודעה. נא ל�
 export class ContactForm {
   private readonly content = inject(ContentService);
   private readonly recaptcha = inject(RecaptchaService);
-  private readonly isBrowser = isPlatformBrowser(inject(PLATFORM_ID));
-  private readonly captchaHost = viewChild<ElementRef<HTMLElement>>('captcha');
-  private captchaWidgetId: number | null = null;
-  private renderedInto: HTMLElement | null = null;
 
   protected readonly endpoint = computed(() => this.content.site()?.contactFormEndpoint ?? '');
   private readonly siteKey = computed(() => this.content.site()?.recaptchaSiteKey ?? '');
   protected readonly hasRecaptcha = computed(() => !!this.siteKey());
-  protected readonly captchaToken = signal('');
-  protected readonly captchaFailed = signal(false);
   protected readonly state = signal<SendState>('idle');
   protected readonly errorMessage = signal(DEFAULT_ERROR);
   protected readonly submitted = signal(false);
@@ -68,42 +51,20 @@ export class ContactForm {
     website: [''],
   });
 
-  constructor() {
-    // Render the reCAPTCHA checkbox once its container exists in the DOM (browser only)
-    effect(() => {
-      const host = this.captchaHost()?.nativeElement;
-      const siteKey = this.siteKey();
-      if (!this.isBrowser || !host || !siteKey || host === this.renderedInto) return;
-      this.renderedInto = host;
-      this.recaptcha
-        .render(host, siteKey, {
-          onToken: (token) => {
-            this.captchaToken.set(token);
-            this.captchaFailed.set(false);
-          },
-          onReset: () => this.captchaToken.set(''),
-        })
-        .then((id) => (this.captchaWidgetId = id))
-        .catch(() => {
-          this.errorMessage.set('לא ניתן לטעון את אימות ה-reCAPTCHA. נא לרענן את הדף ולנסות שוב.');
-          this.state.set('error');
-        });
-    });
-  }
-
   protected invalid(control: keyof typeof this.form.controls): boolean {
     const c = this.form.controls[control];
     return c.invalid && (c.touched || this.submitted());
+  }
+
+  /** Start loading reCAPTCHA as soon as the user interacts with the form. */
+  protected preloadRecaptcha(): void {
+    this.recaptcha.preload(this.siteKey());
   }
 
   protected async submit(): Promise<void> {
     this.submitted.set(true);
     if (this.form.invalid || this.state() === 'sending') {
       this.form.markAllAsTouched();
-      return;
-    }
-    if (this.hasRecaptcha() && !this.captchaToken()) {
-      this.captchaFailed.set(true);
       return;
     }
     const { website, ...fields } = this.form.getRawValue();
@@ -114,31 +75,26 @@ export class ContactForm {
 
     this.state.set('sending');
     try {
+      const recaptchaToken = await this.recaptcha.execute(this.siteKey(), 'contact');
       // text/plain keeps this a "simple" CORS request (Apps Script web apps do not answer preflights)
       const response = await fetch(this.endpoint(), {
         method: 'POST',
         headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-        body: JSON.stringify({ ...fields, recaptchaToken: this.captchaToken() }),
+        body: JSON.stringify({ ...fields, recaptchaToken }),
       });
       if (!response.ok) throw new Error(`HTTP ${response.status}`);
       const result = (await response.json()) as ContactResponse;
       if (!result.ok) {
-        this.fail(ERROR_MESSAGES[result.error ?? ''] ?? DEFAULT_ERROR);
+        this.errorMessage.set(ERROR_MESSAGES[result.error ?? ''] ?? DEFAULT_ERROR);
+        this.state.set('error');
         return;
       }
       this.state.set('sent');
       this.form.reset();
       this.submitted.set(false);
     } catch {
-      this.fail(DEFAULT_ERROR);
+      this.errorMessage.set(DEFAULT_ERROR);
+      this.state.set('error');
     }
-  }
-
-  private fail(message: string): void {
-    this.errorMessage.set(message);
-    this.state.set('error');
-    // A reCAPTCHA token can only be verified once
-    this.captchaToken.set('');
-    if (this.captchaWidgetId !== null) this.recaptcha.reset(this.captchaWidgetId);
   }
 }
