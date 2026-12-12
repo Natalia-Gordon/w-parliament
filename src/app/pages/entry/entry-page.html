@@ -23,12 +23,12 @@
     <div class="container container--narrow">
       @if (e.isEmpty) {
         <p class="notice">התוכן של עמוד זה יעודכן בהמשך.</p>
-      } @else {
+      } @else if (!(e.hasContactForm && formSent())) {
         <app-rich-content [html]="e.html" />
       }
 
       @if (e.hasContactForm) {
-        <app-contact-form />
+        <app-contact-form (delivered)="formSent.set($event)" />
       }
 
       @if (termGroups().length) {

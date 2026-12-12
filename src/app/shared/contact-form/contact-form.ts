@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, output, signal } from '@angular/core';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { ContentService } from '../../core/content.service';
 import { RecaptchaService } from '../../core/recaptcha.service';
@@ -33,6 +33,9 @@ const DEFAULT_ERROR = 'אירעה שגיאה בשליחת ההודעה. נא ל�
 export class ContactForm {
   private readonly content = inject(ContentService);
   private readonly recaptcha = inject(RecaptchaService);
+
+  /** Emits `true` once the message was sent, so the page can swap its "we'd love to hear from you" intro. */
+  readonly delivered = output<boolean>();
 
   protected readonly endpoint = computed(() => this.content.site()?.contactFormEndpoint ?? '');
   private readonly siteKey = computed(() => this.content.site()?.recaptchaSiteKey ?? '');
@@ -70,6 +73,7 @@ export class ContactForm {
     const { website, ...fields } = this.form.getRawValue();
     if (website) {
       this.state.set('sent');
+      this.delivered.emit(true);
       return;
     }
 
@@ -90,6 +94,7 @@ export class ContactForm {
         return;
       }
       this.state.set('sent');
+      this.delivered.emit(true);
       this.form.reset();
       this.submitted.set(false);
     } catch {

@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, computed, input } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, input, linkedSignal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { EntryView, Term, TermKind } from '../../core/content.models';
 import { ContactForm } from '../../shared/contact-form/contact-form';
@@ -24,6 +24,9 @@ export class EntryPage {
   readonly view = input<EntryView | null>(null);
 
   protected readonly entry = computed(() => this.view()?.entry ?? null);
+
+  /** True after the contact form was sent; resets whenever another entry is shown. */
+  protected readonly formSent = linkedSignal({ source: this.view, computation: () => false });
 
   protected readonly season = computed(() => this.view()?.terms.find((t) => t.kind === 'season') ?? null);
   protected readonly session = computed(() => this.view()?.terms.find((t) => t.kind === 'session') ?? null);
