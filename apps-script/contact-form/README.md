@@ -24,11 +24,11 @@ gcloud services api-keys create --project shin-512818 --display-name "contact-fo
 1. נכנסים ל-https://script.google.com עם `parlament.nashim@gmail.com` ← **New project**.
 2. מדביקים את `Code.gs` במקום הקוד הקיים. אופציונלי: ב-Project Settings מסמנים *Show "appsscript.json" manifest file* ומדביקים את `appsscript.json`.
 3. **Project Settings → Script properties** ומוסיפים:
-   - `RECIPIENTS` = `a@example.com, b@example.com` (רשימה מופרדת בפסיקים; אם ריק, ההודעות יגיעו לחשבון עצמו)
+   - `RECIPIENTS` = `a@example.com, b@example.com` (רשימה מופרדת בפסיקים, **אותה רשימה לשני האתרים**; אם ריק, ההודעות יגיעו לחשבון עצמו)
    - `RECAPTCHA_SITE_KEY` = ה-Site key (המפתח הציבורי)
    - `RECAPTCHA_API_KEY` = ה-API key מסעיף 1
 4. בוחרים בפונקציה `authorize` ולוחצים **Run**, ומאשרים הרשאות (שליחת מייל + בקשות חיצוניות).
-5. אופציונלי: מריצים `testSend` ובודקים שהגיע מייל לנמענים ומייל אישור.
+5. אופציונלי: מריצים `testSend` (פרלמנט נשים) או `testSendShin` (shin.co.il) ובודקים שהגיע מייל לנמענים ומייל אישור.
 6. **Deploy → New deployment → Web app**:
    - Execute as: **Me** (parlament.nashim@gmail.com)
    - Who has access: **Anyone**
@@ -56,6 +56,11 @@ $env:RECAPTCHA_SITE_KEY = "..."
 npm run build
 ```
 
+## כמה אתרים עם סקריפט אחד
+
+הסקריפט משרת את womenparliament.org ואת shin.co.il. האתר נקבע לפי ה-hostname ש-Google מאמתת בטוקן ה-reCAPTCHA (לא ניתן לזייף אותו), והוא בוחר ב-`SITES` בראש `Code.gs`: שם האתר וכתובתו במיילים (נושא, שם השולח, מייל האישור). רשימת הנמענים (`RECIPIENTS`) משותפת לשני האתרים.
+
+להוספת אתר נוסף: מוסיפים אותו ל-`SITES`, מוסיפים את הדומיין למפתח ה-reCAPTCHA (`gcloud recaptcha keys update KEY --project shin-512818 --web '--domains=a.org,b.org'`, הרשימה מחליפה את הקיימת), ומפרסים גרסה חדשה של הסקריפט. טוקן מדומיין שאינו ב-`SITES` נדחה. בבדיקות מ-`localhost` נעשה שימוש באתר ברירת המחדל (`DEFAULT_SITE_ID`).
 ## מגבלות
 
 - מכסת Gmail לחשבון רגיל: כ-100 נמענים ביום (כל פנייה = נמענים + אישור לפונה). בבדיקת המכסה: `MailApp.getRemainingDailyQuota()`.

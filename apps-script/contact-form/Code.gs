@@ -1,21 +1,38 @@
 /**
- * פרלמנט נשים - Contact form backend (Google Apps Script Web App).
+ * Contact form backend shared by the פרלמנט נשים and ש.י.ן websites (Google Apps Script Web App).
  *
  * Deploy this script from the Google account parlament.nashim@gmail.com so every
  * message is sent from that Gmail account. See README.md in this folder.
  *
+ * Which website a message came from is taken from the hostname that Google verified for the
+ * reCAPTCHA token (it cannot be faked by a visitor) and selects the entry in SITES below:
+ * the site name / URL used in the e-mails. All sites share the same recipients list.
+ *
  * Script Properties (Project Settings -> Script properties). Nothing secret is kept in the repo:
- *   RECIPIENTS        Comma separated list of e-mail addresses that receive the messages.
- *                     Defaults to the account that owns the script.
- *   RECAPTCHA_SITE_KEY  reCAPTCHA Enterprise site key (public; the same value as RECAPTCHA_SITE_KEY on the site).
+ *   RECIPIENTS          Comma separated list of e-mail addresses that receive the messages
+ *                       (the same list for every site). Defaults to the account that owns the script.
+ *   RECAPTCHA_SITE_KEY  reCAPTCHA Enterprise site key (public; the same value as RECAPTCHA_SITE_KEY on the sites).
  *   RECAPTCHA_API_KEY   Google Cloud API key restricted to the "reCAPTCHA Enterprise API" (used to verify tokens).
  *   RECAPTCHA_SECRET    Only for classic (non-Enterprise) keys: the secret key. Ignored when the two above are set.
- *   When none of these is set, the reCAPTCHA check is skipped.
+ *   When none of the reCAPTCHA properties is set, the reCAPTCHA check is skipped (the default site is used).
  */
 
-const SITE_NAME = 'פרלמנט נשים';
-const SITE_URL = 'https://womenparliament.org';
-const ALLOWED_HOSTNAMES = ['womenparliament.org', 'www.womenparliament.org', 'localhost'];
+/**
+ * Supported websites, keyed by hostname (without "www."). To add a site: add an entry here and add
+ * the domain to the reCAPTCHA key.
+ */
+const SITES = {
+  'womenparliament.org': {
+    name: 'פרלמנט נשים',
+    url: 'https://womenparliament.org',
+  },
+  'shin.co.il': {
+    name: 'ש.י.ן - לשוויון ייצוג נשים',
+    url: 'https://shin.co.il',
+  },
+};
+/** Used for local development (localhost), for tests from the editor and when reCAPTCHA is not configured. */
+const DEFAULT_SITE_ID = 'womenparliament.org';
 /** Google Cloud project that owns the reCAPTCHA Enterprise key. */
 const RECAPTCHA_PROJECT_ID = 'shin-512818';
 const RECAPTCHA_ACTION = 'contact';
@@ -41,12 +58,13 @@ function doPost(e) {
     if (data.website) return json_({ ok: true }); // honeypot: pretend success
 
     const input = validate_(data);
-    verifyRecaptcha_(data.recaptchaToken);
+    const hostname = verifyRecaptcha_(data.recaptchaToken);
+    const site = resolveSite_(hostname);
     checkRateLimit_(input.email);
 
     lock.waitLock(10000);
-    sendToRecipients_(input);
-    sendAutoReply_(input);
+    sendToRecipients_(input, site);
+    sendAutoReply_(input, site);
     return json_({ ok: true });
   } catch (err) {
     if (err instanceof UserError) return json_({ ok: false, error: err.code });
@@ -63,13 +81,22 @@ function doPost(e) {
 
 /** Run once from the editor to grant the Gmail / external request permissions. */
 function authorize() {
-  UrlFetchApp.fetch(SITE_URL, { muteHttpExceptions: true });
-  console.log('Authorized. Recipients: ' + getRecipients_().join(', '));
-  console.log('Remaining daily mail quota: ' + MailApp.getRemainingDailyQuota());
+  UrlFetchApp.fetch(SITES[DEFAULT_SITE_ID].url, { muteHttpExceptions: true });
+  console.log('Recipients: ' + getRecipients_().join(', '));
+  console.log('Authorized. Remaining daily mail quota: ' + MailApp.getRemainingDailyQuota());
 }
 
-/** Run from the editor to send a test message to the configured recipients. */
+/** Run from the editor to send a test message as the פרלמנט נשים site. */
 function testSend() {
+  sendTest_(SITES['womenparliament.org']);
+}
+
+/** Run from the editor to send a test message as the shin.co.il site. */
+function testSendShin() {
+  sendTest_(SITES['shin.co.il']);
+}
+
+function sendTest_(site) {
   const input = {
     name: 'בדיקה',
     email: Session.getEffectiveUser().getEmail(),
@@ -77,8 +104,8 @@ function testSend() {
     subject: 'הודעת בדיקה מטופס יצירת הקשר',
     message: 'זוהי הודעת בדיקה.\nאם קיבלת אותה, הטופס מוגדר נכון.',
   };
-  sendToRecipients_(input);
-  sendAutoReply_(input);
+  sendToRecipients_(input, site);
+  sendAutoReply_(input, site);
 }
 
 // ---------------------------------------------------------------------------
@@ -125,19 +152,29 @@ function validate_(data) {
   return input;
 }
 
+/** Verifies the reCAPTCHA token and returns the hostname Google saw it on ('' when not verified). */
 function verifyRecaptcha_(token) {
   const props = PropertiesService.getScriptProperties();
   const apiKey = props.getProperty('RECAPTCHA_API_KEY');
   const siteKey = props.getProperty('RECAPTCHA_SITE_KEY');
   const secret = props.getProperty('RECAPTCHA_SECRET');
-  if (!(apiKey && siteKey) && !secret) return; // reCAPTCHA not configured
+  if (!(apiKey && siteKey) && !secret) return ''; // reCAPTCHA not configured
   if (!token || typeof token !== 'string') throw new UserError('captcha');
 
   if (apiKey && siteKey) {
-    verifyRecaptchaEnterprise_(token, siteKey, apiKey);
-  } else {
-    verifyRecaptchaClassic_(token, secret);
+    return verifyRecaptchaEnterprise_(token, siteKey, apiKey);
   }
+  return verifyRecaptchaClassic_(token, secret);
+}
+
+/** Maps a verified hostname to its SITES entry ("www." is ignored). Unknown hostnames are rejected. */
+function resolveSite_(hostname) {
+  const host = String(hostname || '')
+    .toLowerCase()
+    .replace(/^www\./, '');
+  if (!host || host === 'localhost') return SITES[DEFAULT_SITE_ID];
+  if (SITES[host]) return SITES[host];
+  throw new UserError('captcha');
 }
 
 /** reCAPTCHA Enterprise (keys created in Google Cloud): create an assessment for the token. */
@@ -160,9 +197,9 @@ function verifyRecaptchaEnterprise_(token, siteKey, apiKey) {
   const result = JSON.parse(response.getContentText() || '{}');
   const props = result.tokenProperties || {};
   const score = result.riskAnalysis && typeof result.riskAnalysis.score === 'number' ? result.riskAnalysis.score : 1;
-  const hostOk = !props.hostname || ALLOWED_HOSTNAMES.indexOf(props.hostname) !== -1;
   const actionOk = props.action === RECAPTCHA_ACTION;
-  if (!props.valid || !hostOk || !actionOk || score < RECAPTCHA_MIN_SCORE) throw new UserError('captcha');
+  if (!props.valid || !actionOk || score < RECAPTCHA_MIN_SCORE) throw new UserError('captcha');
+  return props.hostname || '';
 }
 
 /** Classic reCAPTCHA (v2 / v3 with a secret key). */
@@ -173,10 +210,10 @@ function verifyRecaptchaClassic_(token, secret) {
     muteHttpExceptions: true,
   });
   const result = JSON.parse(response.getContentText() || '{}');
-  const hostOk = !result.hostname || ALLOWED_HOSTNAMES.indexOf(result.hostname) !== -1;
   const actionOk = !result.action || result.action === RECAPTCHA_ACTION;
   const scoreOk = typeof result.score !== 'number' || result.score >= RECAPTCHA_MIN_SCORE;
-  if (!result.success || !hostOk || !actionOk || !scoreOk) throw new UserError('captcha');
+  if (!result.success || !actionOk || !scoreOk) throw new UserError('captcha');
+  return result.hostname || '';
 }
 
 function checkRateLimit_(email) {
@@ -186,6 +223,7 @@ function checkRateLimit_(email) {
   cache.put(key, '1', SENDER_COOLDOWN_SECONDS);
 }
 
+/** Recipients (the same list for every site): RECIPIENTS, else the account that owns the script. */
 function getRecipients_() {
   const raw = PropertiesService.getScriptProperties().getProperty('RECIPIENTS') || '';
   const list = raw
@@ -208,13 +246,13 @@ function esc_(text) {
     .replace(/'/g, '&#39;');
 }
 
-function sendToRecipients_(input) {
+function sendToRecipients_(input, site) {
   const recipients = getRecipients_();
-  const subject = SITE_NAME + ': ' + input.subject;
+  const subject = site.name + ': ' + input.subject;
   const received = Utilities.formatDate(new Date(), 'Asia/Jerusalem', 'dd/MM/yyyy HH:mm');
 
   const text = [
-    'התקבלה פניה חדשה מטופס יצירת הקשר באתר ' + SITE_NAME,
+    'התקבלה פניה חדשה מטופס יצירת הקשר באתר ' + site.name,
     '',
     'שם: ' + input.name,
     'דואר אלקטרוני: ' + input.email,
@@ -250,7 +288,7 @@ function sendToRecipients_(input) {
     body: text,
     htmlBody: html,
     replyTo: input.email,
-    name: SITE_NAME + ' - טופס יצירת קשר',
+    name: site.name + ' - טופס יצירת קשר',
   });
 }
 
@@ -264,7 +302,7 @@ function row_(label, valueHtml) {
   );
 }
 
-function sendAutoReply_(input) {
+function sendAutoReply_(input, site) {
   const cache = CacheService.getScriptCache();
   const hourKey = 'autoreplies:' + Utilities.formatDate(new Date(), 'UTC', 'yyyyMMddHH');
   const count = Number(cache.get(hourKey) || 0);
@@ -272,7 +310,7 @@ function sendAutoReply_(input) {
   cache.put(hourKey, String(count + 1), 3600);
 
   const recipients = getRecipients_();
-  const subject = 'קיבלנו את פנייתך - ' + SITE_NAME;
+  const subject = 'קיבלנו את פנייתך - ' + site.name;
   const text = [
     'שלום ' + input.name + ',',
     '',
@@ -282,8 +320,8 @@ function sendAutoReply_(input) {
     '',
     'זהו מייל אוטומטי, ניתן להשיב אליו ונקבל את תגובתך.',
     '',
-    SITE_NAME,
-    SITE_URL,
+    site.name,
+    site.url,
   ].join('\n');
 
   const html =
@@ -297,11 +335,11 @@ function sendAutoReply_(input) {
     '</p>' +
     '<p style="color:#666;font-size:13px">זהו מייל אוטומטי, ניתן להשיב אליו ונקבל את תגובתך.</p>' +
     '<p>' +
-    SITE_NAME +
+    esc_(site.name) +
     '<br><a href="' +
-    SITE_URL +
+    esc_(site.url) +
     '">' +
-    SITE_URL +
+    esc_(site.url) +
     '</a></p></div>';
 
   MailApp.sendEmail({
@@ -310,7 +348,7 @@ function sendAutoReply_(input) {
     body: text,
     htmlBody: html,
     replyTo: recipients[0],
-    name: SITE_NAME,
+    name: site.name,
   });
 }
 
