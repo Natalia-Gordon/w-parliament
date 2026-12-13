@@ -26,9 +26,14 @@ const SITES = {
     name: 'פרלמנט נשים',
     url: 'https://womenparliament.org',
   },
-  'shin.co.il': {
+  'shin.org.il': {
     name: 'ש.י.ן - לשוויון ייצוג נשים',
-    url: 'https://shin.co.il',
+    url: 'https://shin.org.il',
+  },
+  // Cloud Run address of the SHIN site (used for tests before/besides the shin.org.il domain).
+  'shin-1056654439816.us-central1.run.app': {
+    name: 'ש.י.ן - לשוויון ייצוג נשים',
+    url: 'https://shin.org.il',
   },
 };
 /** Used for local development (localhost), for tests from the editor and when reCAPTCHA is not configured. */
@@ -91,9 +96,9 @@ function testSend() {
   sendTest_(SITES['womenparliament.org']);
 }
 
-/** Run from the editor to send a test message as the shin.co.il site. */
+/** Run from the editor to send a test message as the shin.org.il site. */
 function testSendShin() {
-  sendTest_(SITES['shin.co.il']);
+  sendTest_(SITES['shin.org.il']);
 }
 
 function sendTest_(site) {

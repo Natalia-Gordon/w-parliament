@@ -28,7 +28,7 @@ gcloud services api-keys create --project shin-512818 --display-name "contact-fo
    - `RECAPTCHA_SITE_KEY` = ה-Site key (המפתח הציבורי)
    - `RECAPTCHA_API_KEY` = ה-API key מסעיף 1
 4. בוחרים בפונקציה `authorize` ולוחצים **Run**, ומאשרים הרשאות (שליחת מייל + בקשות חיצוניות).
-5. אופציונלי: מריצים `testSend` (פרלמנט נשים) או `testSendShin` (shin.co.il) ובודקים שהגיע מייל לנמענים ומייל אישור.
+5. אופציונלי: מריצים `testSend` (פרלמנט נשים) או `testSendShin` (shin.org.il) ובודקים שהגיע מייל לנמענים ומייל אישור.
 6. **Deploy → New deployment → Web app**:
    - Execute as: **Me** (parlament.nashim@gmail.com)
    - Who has access: **Anyone**
@@ -58,7 +58,7 @@ npm run build
 
 ## כמה אתרים עם סקריפט אחד
 
-הסקריפט משרת את womenparliament.org ואת shin.co.il. האתר נקבע לפי ה-hostname ש-Google מאמתת בטוקן ה-reCAPTCHA (לא ניתן לזייף אותו), והוא בוחר ב-`SITES` בראש `Code.gs`: שם האתר וכתובתו במיילים (נושא, שם השולח, מייל האישור). רשימת הנמענים (`RECIPIENTS`) משותפת לשני האתרים.
+הסקריפט משרת את womenparliament.org ואת shin.org.il. האתר נקבע לפי ה-hostname ש-Google מאמתת בטוקן ה-reCAPTCHA (לא ניתן לזייף אותו), והוא בוחר ב-`SITES` בראש `Code.gs`: שם האתר וכתובתו במיילים (נושא, שם השולח, מייל האישור). רשימת הנמענים (`RECIPIENTS`) משותפת לשני האתרים.
 
 להוספת אתר נוסף: מוסיפים אותו ל-`SITES`, מוסיפים את הדומיין למפתח ה-reCAPTCHA (`gcloud recaptcha keys update KEY --project shin-512818 --web '--domains=a.org,b.org'`, הרשימה מחליפה את הקיימת), ומפרסים גרסה חדשה של הסקריפט. טוקן מדומיין שאינו ב-`SITES` נדחה. בבדיקות מ-`localhost` נעשה שימוש באתר ברירת המחדל (`DEFAULT_SITE_ID`).
 ## מגבלות
