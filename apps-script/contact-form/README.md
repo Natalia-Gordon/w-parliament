@@ -60,7 +60,7 @@ npm run build
 
 הסקריפט משרת את womenparliament.org ואת shin.org.il. האתר נקבע לפי ה-hostname ש-Google מאמתת בטוקן ה-reCAPTCHA (לא ניתן לזייף אותו), והוא בוחר ב-`SITES` בראש `Code.gs`: שם האתר וכתובתו במיילים (נושא, שם השולח, מייל האישור). רשימת הנמענים (`RECIPIENTS`) משותפת לשני האתרים.
 
-להוספת אתר נוסף: מוסיפים אותו ל-`SITES`, מוסיפים את הדומיין למפתח ה-reCAPTCHA (`gcloud recaptcha keys update KEY --project shin-512818 --web '--domains=a.org,b.org'`, הרשימה מחליפה את הקיימת), ומפרסים גרסה חדשה של הסקריפט. טוקן מדומיין שאינו ב-`SITES` נדחה. בבדיקות מ-`localhost` נעשה שימוש באתר ברירת המחדל (`DEFAULT_SITE_ID`).
+להוספת אתר נוסף: מוסיפים אותו ל-`SITES`, מוסיפים את הדומיין למפתח ה-reCAPTCHA (`gcloud recaptcha keys update KEY --project shin-512818 --web '--domains=a.org,b.org'`, הרשימה מחליפה את הקיימת), ומפרסים גרסה חדשה של הסקריפט. טוקן מדומיין שאינו ב-`SITES` נדחה. בבדיקות מ-`localhost` נעשה שימוש באתר ברירת המחדל (`DEFAULT_SITE`).
 ## מגבלות
 
 - מכסת Gmail לחשבון רגיל: כ-100 נמענים ביום (כל פנייה = נמענים + אישור לפונה). בבדיקת המכסה: `MailApp.getRemainingDailyQuota()`.

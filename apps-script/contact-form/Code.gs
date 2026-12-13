@@ -21,23 +21,24 @@
  * Supported websites, keyed by hostname (without "www."). To add a site: add an entry here and add
  * the domain to the reCAPTCHA key.
  */
-const SITES = {
-  'womenparliament.org': {
-    name: 'פרלמנט נשים',
-    url: 'https://womenparliament.org',
-  },
-  'shin.org.il': {
-    name: 'ש.י.ן - לשוויון ייצוג נשים',
-    url: 'https://shin.org.il',
-  },
-  // Cloud Run address of the SHIN site (used for tests before/besides the shin.org.il domain).
-  'shin-1056654439816.us-central1.run.app': {
-    name: 'ש.י.ן - לשוויון ייצוג נשים',
-    url: 'https://shin.org.il',
-  },
+const WOMEN_PARLIAMENT = {
+  name: 'פרלמנט נשים',
+  url: 'https://womenparliament.org',
 };
+const SHIN = {
+  name: 'ש.י.ן - לשוויון ייצוג נשים',
+  url: 'https://shin.org.il',
+};
+const SITES = {
+  'womenparliament.org': WOMEN_PARLIAMENT,
+  'shin.org.il': SHIN,
+  // Cloud Run address of the SHIN site (used for tests before/besides the shin.org.il domain).
+  'shin-1056654439816.us-central1.run.app': SHIN,
+};
+/** Shown by the health check (GET) so you can tell which code the Web App URL is serving. */
+const SCRIPT_VERSION = '2026-12-13-multi-site';
 /** Used for local development (localhost), for tests from the editor and when reCAPTCHA is not configured. */
-const DEFAULT_SITE_ID = 'womenparliament.org';
+const DEFAULT_SITE = WOMEN_PARLIAMENT;
 /** Google Cloud project that owns the reCAPTCHA Enterprise key. */
 const RECAPTCHA_PROJECT_ID = 'shin-512818';
 const RECAPTCHA_ACTION = 'contact';
@@ -53,7 +54,9 @@ const PHONE_RE = /^[\d\s+()-]*$/;
 
 /** Health check (open the Web App URL in a browser). */
 function doGet() {
-  return json_({ ok: true, service: 'contact-form' });
+  const props = PropertiesService.getScriptProperties();
+  const recaptcha = !!(props.getProperty('RECAPTCHA_API_KEY') && props.getProperty('RECAPTCHA_SITE_KEY')) || !!props.getProperty('RECAPTCHA_SECRET');
+  return json_({ ok: true, service: 'contact-form', version: SCRIPT_VERSION, sites: Object.keys(SITES), recaptcha: recaptcha });
 }
 
 function doPost(e) {
@@ -86,19 +89,19 @@ function doPost(e) {
 
 /** Run once from the editor to grant the Gmail / external request permissions. */
 function authorize() {
-  UrlFetchApp.fetch(SITES[DEFAULT_SITE_ID].url, { muteHttpExceptions: true });
+  UrlFetchApp.fetch(WOMEN_PARLIAMENT.url, { muteHttpExceptions: true });
   console.log('Recipients: ' + getRecipients_().join(', '));
   console.log('Authorized. Remaining daily mail quota: ' + MailApp.getRemainingDailyQuota());
 }
 
 /** Run from the editor to send a test message as the פרלמנט נשים site. */
 function testSend() {
-  sendTest_(SITES['womenparliament.org']);
+  sendTest_(WOMEN_PARLIAMENT);
 }
 
 /** Run from the editor to send a test message as the shin.org.il site. */
 function testSendShin() {
-  sendTest_(SITES['shin.org.il']);
+  sendTest_(SHIN);
 }
 
 function sendTest_(site) {
@@ -177,7 +180,7 @@ function resolveSite_(hostname) {
   const host = String(hostname || '')
     .toLowerCase()
     .replace(/^www\./, '');
-  if (!host || host === 'localhost') return SITES[DEFAULT_SITE_ID];
+  if (!host || host === 'localhost') return DEFAULT_SITE;
   if (SITES[host]) return SITES[host];
   throw new UserError('captcha');
 }
